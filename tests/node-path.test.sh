@@ -157,6 +157,31 @@ out="$(cd "$repo24" && env -i HOME="$home" NVM_DIR="$home/.nvm" PATH=/usr/bin:/b
 check "re-sourcing in another directory replaces the earlier nvm pick" \
     "$home/.nvm/versions/node/v22.1.0/bin:/usr/bin:/bin" "$out"
 
+# zsh records PWD as "." when it cannot resolve its starting directory; a hang
+# here leaves the shell spinning forever, so the run is bounded.
+if command -v zsh >/dev/null 2>&1; then
+    gone="$fix/gone"
+    mkdir -p "$gone"
+    (cd "$gone" && rmdir "$gone" && exec env -i HOME="$home" NVM_DIR="$home/.nvm" PATH=/usr/bin:/bin \
+        zsh -f -c "source '$script'; print -r -- \"\$path[1]\"") >"$fix/gone.out" 2>/dev/null &
+    pid=$!
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.5
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+        kill "$pid"
+        out="still running after 5s"
+    else
+        out="$(cat "$fix/gone.out")"
+    fi
+    wait "$pid" 2>/dev/null
+    check "zsh started in a deleted directory falls back to nvm default alias" \
+        "$home/.nvm/versions/node/v22.1.0/bin" "$out"
+else
+    printf 'skip zsh started in a deleted directory (zsh not installed)\n'
+fi
+
 if [ "$fails" -gt 0 ]; then
     printf '%s test(s) failed\n' "$fails"
     exit 1

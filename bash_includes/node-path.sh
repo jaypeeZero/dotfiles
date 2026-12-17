@@ -69,7 +69,9 @@ _np_strip_nvm() {
     printf '%s' "$out"
 }
 
-_np_dir="$PWD"
+# zsh sets PWD to "." when it cannot resolve its cwd (unreadable or deleted);
+# "${_np_dir%/*}" never shortens a path with no "/", so walk only absolute paths.
+case "$PWD" in /*) _np_dir="$PWD" ;; *) _np_dir="" ;; esac
 _np_pick=""
 while [ -n "$_np_dir" ]; do
     if [ -r "$_np_dir/.nvmrc" ]; then
