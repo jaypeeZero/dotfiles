@@ -1,5 +1,10 @@
 local wezterm = require("wezterm")
 
+-- Select one name per OS rather than listing both in font_with_fallback:
+-- WezTerm warns whenever the first name in the list is missing.
+local is_mac = wezterm.target_triple:find("darwin") ~= nil
+local font_family = is_mac and "Drafting* Mono" or "Drafting Mono"
+
 -- Maximum-contrast light scheme tuned for direct-sunlight readability.
 -- All foreground colors are >=10:1 against #ffffff.
 local sunlight_scheme = {
@@ -77,7 +82,7 @@ wezterm.on("window-config-reloaded", function(window, pane)
 	-- Use a heavier baseline font weight in light mode -- thicker strokes
 	-- read far better under glare and Bold is still distinguishable.
 	local font = wezterm.font({
-		family = "Drafting Mono",
+		family = font_family,
 		weight = dark and "Regular" or "Medium",
 	})
 	local changed = false
@@ -254,7 +259,7 @@ return {
 	-- redraw, and this font carries those tables even though a monospace
 	-- terminal font doesn't need them -- measurable input-latency cost.
 	harfbuzz_features = { "calt=0", "clig=0", "liga=0" },
-	font = wezterm.font({ family = "Drafting Mono" }),
+	font = wezterm.font({ family = font_family }),
 	font_size = 16,
 
 	-- Window styling
@@ -262,7 +267,7 @@ return {
 	macos_window_background_blur = 0,
 	window_decorations = "RESIZE",
 	--window_frame = {
-	--font = wezterm.font({ family = "Drafting Mono", weight = "Bold" }),
+	--font = wezterm.font({ family = font_family, weight = "Bold" }),
 	--font_size = 12,
 	--},
 
