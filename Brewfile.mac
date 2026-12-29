@@ -3,6 +3,8 @@
 # Homebrew on Linux supports neither `cask` nor `vscode` entries, so keeping
 # these here is what lets `brew bundle` run unmodified on Fedora.
 
+brew "caddy"   # local proxy in front of the remote Ollama gateway; see bin/ollama-gateway-proxy
+
 cask "bruno"
 cask "font-jetbrains-mono-nerd-font"
 cask "block-goose"

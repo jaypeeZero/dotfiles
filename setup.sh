@@ -475,6 +475,80 @@ zsh_framework() {
 }
 
 # --------------------------------------------------------------------------
+# local proxy that adds the token the remote Ollama gateway wants
+# --------------------------------------------------------------------------
+
+PROXY_LABEL=local.ollama-gateway-proxy
+PROXY_AGENT="$HOME/Library/LaunchAgents/$PROXY_LABEL.plist"
+
+proxy_loaded() { launchctl print "gui/$(id -u)/$PROXY_LABEL" >/dev/null 2>&1; }
+
+proxy_answers() {
+    local _
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        nc -z 127.0.0.1 11435 >/dev/null 2>&1 && return 0
+        sleep 1
+    done
+    return 1
+}
+
+describe_ollama_proxy() {
+    local missing
+    if [ "$_OS" != "mac" ]; then
+        will "nothing, macOS only"
+    elif ! missing="$("$DF/bin/ollama-gateway-proxy" --check 2>&1)"; then
+        will "nothing, $missing"
+    else
+        [ -e "$PROXY_AGENT" ] || will "link $PROXY_LABEL.plist into ~/Library/LaunchAgents"
+        if proxy_loaded; then
+            will "keep the Ollama proxy that is loaded"
+        else
+            will "start the Ollama proxy on 127.0.0.1:11435, now and at every login"
+        fi
+    fi
+}
+
+ollama_proxy() {
+    if [ "$_OS" != "mac" ]; then
+        skip "macOS only"
+        return 0
+    fi
+    local missing
+    if ! missing="$("$DF/bin/ollama-gateway-proxy" --check 2>&1)"; then
+        skip "$missing"
+        return 0
+    fi
+
+    local src="$DF/launchd/$PROXY_LABEL.plist"
+    local agent="$PROXY_AGENT" linked=false
+    if [ "$agent" -ef "$src" ]; then
+        skip "agent already linked"
+    elif [ -e "$agent" ] || [ -L "$agent" ]; then
+        printf '  %s is in the way — move it aside and re-run\n' "$agent" >&2
+        return 1
+    else
+        mkdir -p "$HOME/Library/LaunchAgents" || return 1
+        ln -s "$src" "$agent" || return 1
+        linked=true
+        ok "linked the agent"
+    fi
+
+    local log="$HOME/Library/Logs/ollama-gateway-proxy.log"
+    if proxy_loaded; then
+        proxy_answers || { printf '  the proxy does not answer, see %s\n' "$log" >&2; return 1; }
+        skip "proxy already running"
+        return 0
+    fi
+    if launchctl bootstrap "gui/$(id -u)" "$agent"; then
+        proxy_answers && { ok "started the proxy"; return 0; }
+        printf '  the proxy does not answer, see %s\n' "$log" >&2
+        launchctl bootout "gui/$(id -u)/$PROXY_LABEL"
+    fi
+    [ "$linked" = true ] && rm "$agent"
+    return 1
+}
+
+# --------------------------------------------------------------------------
 # fedora desktop apps (absorbed from my_init.sh)
 # --------------------------------------------------------------------------
 
@@ -533,7 +607,7 @@ flatpaks() {
 
 # --------------------------------------------------------------------------
 
-SECTIONS=(ssh_key homebrew packages uv_tools npm_tools shell neovim fonts prompt_theme zsh_framework flatpaks)
+SECTIONS=(ssh_key homebrew packages uv_tools npm_tools shell neovim fonts prompt_theme zsh_framework ollama_proxy flatpaks)
 
 usage() {
     sed -n '3,18p' "$0" | sed 's/^#\{0,1\} \{0,1\}//'

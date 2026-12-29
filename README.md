@@ -12,6 +12,7 @@ oh-my-zsh-install.sh  vendored oh-my-zsh installer
 bash_includes/        interactive-shell config, sourced via loader.bash
 bin/                  small scripts that end up on PATH
 dotfiles/             everything stowed into $HOME
+launchd/              macOS programs that start at login
 tests/                plain-bash tests, run with bash tests/<name>.test.sh
 ```
 
@@ -171,6 +172,7 @@ Three guarantees the script keeps:
 | `fonts` | all | Installs Drafting* Mono — no brew package exists for it |
 | `prompt_theme` | all | Clones or fast-forwards powerlevel10k into `~/.powerlevel10k` |
 | `zsh_framework` | macOS | Runs the vendored oh-my-zsh installer |
+| `ollama_proxy` | macOS | Starts the Ollama proxy now and at every login, unless its token, Caddy, or its Caddyfile is missing |
 | `flatpaks` | Linux | Installs the desktop apps, skipping any already present |
 
 ## Why two Brewfiles
@@ -182,6 +184,37 @@ Homebrew on Linux supports neither `cask` nor `vscode` entries. Keeping those in
 `setup.sh` passes each Brewfile by path rather than using `brew bundle
 --global`, so packages install correctly even before `shell` has stowed
 `~/.Brewfile`.
+
+## Ollama on another machine
+
+The remote Ollama sits behind a gateway that wants a bearer token, and the
+`ollama` command cannot send one. A Caddy proxy on this machine adds it:
+
+```
+ollama  ──▶  127.0.0.1:11435 (proxy adds the token)  ──▶  the gateway
+```
+
+It needs two gitignored exports, in `bash_includes/env.bash`, `~/.secrets` or
+`~/.env`:
+
+```
+export OLLAMA_HOST=http://127.0.0.1:11435
+export OLLAMA_GATEWAY_TOKEN=...
+```
+
+Then run `./setup.sh packages ollama_proxy`. After changing the token, restart
+the proxy:
+
+```
+launchctl kickstart -k gui/$(id -u)/local.ollama-gateway-proxy
+```
+
+To remove the proxy:
+
+```
+launchctl bootout gui/$(id -u)/local.ollama-gateway-proxy
+rm ~/Library/LaunchAgents/local.ollama-gateway-proxy.plist
+```
 
 # After setup
 

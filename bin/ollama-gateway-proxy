@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+#
+# Run the local Caddy proxy that adds the Ollama gateway's bearer token.
+#
+#   ollama-gateway-proxy            run it
+#   ollama-gateway-proxy --check    only say what is missing, if anything
+#
+# launchd starts this without a login shell, so it reads OLLAMA_GATEWAY_TOKEN
+# from the same files as bash_includes/loader.bash, in the same order.
+#
+# shellcheck disable=SC1090,SC1091  # every sourced path is resolved at runtime
+set -euo pipefail
+
+DF="${DF:-$HOME/.df}"
+
+# In a subshell, so that no other key in those files reaches Caddy.
+token="$(
+    set +eu
+    unset OLLAMA_GATEWAY_TOKEN  # launchd will not have what this terminal has
+    for f in "$DF/bash_includes/env.bash" "$HOME/.secrets" "$HOME/.env"; do
+        [ -r "$f" ] && . "$f" >/dev/null
+    done
+    printf '%s' "${OLLAMA_GATEWAY_TOKEN:-}"
+)"
+if [ -z "$token" ]; then
+    echo "ollama-gateway-proxy: OLLAMA_GATEWAY_TOKEN is not set" >&2
+    exit 1
+fi
+
+# launchd's PATH has no Homebrew.
+PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+if ! command -v caddy >/dev/null; then
+    echo "ollama-gateway-proxy: caddy is not installed" >&2
+    exit 1
+fi
+
+caddyfile="$HOME/.config/caddy/ollama-gateway.Caddyfile"
+if [ ! -r "$caddyfile" ]; then
+    echo "ollama-gateway-proxy: $caddyfile is missing" >&2
+    exit 1
+fi
+[ "${1:-}" = "--check" ] && exit 0
+
+export OLLAMA_GATEWAY_TOKEN="$token"
+exec caddy run \
+    --adapter caddyfile \
+    --config "$caddyfile"

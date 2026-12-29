@@ -1,0 +1,23 @@
+# Local front door for the Ollama gateway on the Fedora workstation.
+#
+# The ollama CLI cannot send a bearer token, and the gateway rejects any request
+# without one. This proxy listens on loopback only and adds the token, so
+# OLLAMA_HOST=http://127.0.0.1:11435 behaves like an unauthenticated Ollama.
+# Port 11435 leaves 11434 free for a local `ollama serve`.
+#
+# bin/ollama-gateway-proxy sets OLLAMA_GATEWAY_TOKEN.
+{
+	admin off
+	auto_https off
+}
+
+http://:11435 {
+	bind 127.0.0.1
+
+	reverse_proxy 192.168.0.209:11434 {
+		header_up Host {upstream_hostport}
+		header_up Authorization "Bearer {env.OLLAMA_GATEWAY_TOKEN}"
+		# Stream tokens to the client as they arrive.
+		flush_interval -1
+	}
+}
